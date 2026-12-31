@@ -4,6 +4,24 @@ Abre várias contas do WhatsApp Web numa única janela, cada uma com sessão iso
 
 O app não faz automação: ele só hospeda o `https://web.whatsapp.com/` oficial, uma conta por vez na tela.
 
+## Para quem é útil
+
+- Quem usa **duas ou mais contas** de WhatsApp no computador, por exemplo uma pessoal e uma de trabalho.
+- Quem atende clientes ou gerencia vários números e não quer alternar entre abas de navegador ou perfis.
+- Quem quer manter cada conta isolada, sem misturar cookies e sessões entre elas.
+
+Não é indicado para automação ou envio em massa de mensagens, já que o app não oferece esse tipo de recurso.
+
+## Como foi feito
+
+- **Tauri 2:** framework que empacota uma interface web numa aplicação nativa. No Linux usa o WebKitGTK; no Windows usa o WebView2. O app inteiro tem pouco código e não embute um navegador completo.
+- **Backend em Rust** (`src-tauri/src/main.rs`): cria a janela, os WebViews das contas, controla qual fica visível, faz o layout ao redimensionar e gerencia o limite de contas carregadas.
+- **Interface em HTML e JavaScript** (`ui/index.html`): só a barra lateral com os 10 botões. Ela chama o comando `switch_account` no backend, que é o único ponto de comunicação entre as duas partes.
+- **Estrutura:**
+  - `ui/`: a barra lateral.
+  - `src-tauri/`: o backend Rust, a configuração do Tauri (`tauri.conf.json`) e as permissões (`capabilities/`).
+  - `.github/workflows/`: o build do Windows no GitHub Actions.
+
 ## Como funciona
 
 - Uma janela com uma **barra lateral** (botões "Conta 1" a "Conta 10") e a área do WhatsApp Web ao lado.
