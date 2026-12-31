@@ -1,10 +1,15 @@
 // Uma janela só: barra lateral (WebView local com os botões) + um WebView por
 // conta do WhatsApp Web, lado a lado. Apenas a conta selecionada fica visível;
-// as demais continuam carregadas em segundo plano. Cada conta tem seu próprio
-// diretório de dados (cookies, IndexedDB, localStorage), então as sessões ficam
-// isoladas. Não há automação: só hospedamos o web.whatsapp.com oficial.
+// as contas usadas recentemente continuam carregadas em segundo plano (até
+// MAX_CONTAS_CARREGADAS); as mais antigas são descarregadas para economizar
+// memória. Cada conta tem seu próprio diretório de dados (cookies, IndexedDB,
+// localStorage), então as sessões ficam isoladas e não exigem novo login ao
+// recarregar. Não há automação: só hospedamos o web.whatsapp.com oficial.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
 
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, WebviewBuilder, WebviewUrl,
@@ -12,10 +17,15 @@ use tauri::{
 };
 
 const NUM_CONTAS: u32 = 10;
+const MAX_CONTAS_CARREGADAS: usize = 3;
 const SIDEBAR_W: f64 = 180.0;
 const MAIN: &str = "main";
 const SIDEBAR: &str = "sidebar";
 const WHATSAPP_URL: &str = "https://web.whatsapp.com/";
+
+/// Contas com WebView criado, da menos para a mais usada recentemente.
+#[derive(Default)]
+struct Carregadas(Mutex<VecDeque<u32>>);
 
 fn conta_label(id: u32) -> String {
     format!("conta-{id}")
@@ -57,6 +67,22 @@ async fn switch_account(app: AppHandle, id: u32) -> Result<(), String> {
         .ok_or("janela principal não encontrada")?;
     let label = conta_label(id);
 
+    // Mantém no máximo MAX_CONTAS_CARREGADAS WebViews: descarrega as menos
+    // usadas antes de criar uma nova. A conta escolhida vira a mais recente.
+    {
+        let carregadas = app.state::<Carregadas>();
+        let mut ordem = carregadas.0.lock().map_err(|e| e.to_string())?;
+        ordem.retain(|&x| x != id);
+        while ordem.len() >= MAX_CONTAS_CARREGADAS {
+            if let Some(antiga) = ordem.pop_front() {
+                if let Some(wv) = app.get_webview(&conta_label(antiga)) {
+                    wv.close().map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        ordem.push_back(id);
+    }
+
     // Cria o WebView da conta na primeira vez que ela é selecionada.
     if app.get_webview(&label).is_none() {
         let data_dir = app
@@ -79,7 +105,7 @@ async fn switch_account(app: AppHandle, id: u32) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     }
 
-    // Mostra só a conta escolhida; as outras ficam ocultas mas ativas.
+    // Mostra só a conta escolhida; as outras carregadas ficam ocultas.
     for other in 1..=NUM_CONTAS {
         if let Some(wv) = app.get_webview(&conta_label(other)) {
             let r = if other == id { wv.show() } else { wv.hide() };
@@ -93,6 +119,7 @@ async fn switch_account(app: AppHandle, id: u32) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(Carregadas::default())
         .invoke_handler(tauri::generate_handler![switch_account])
         .setup(|app| {
             let win = WindowBuilder::new(app, MAIN)
