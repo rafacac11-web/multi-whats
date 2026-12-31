@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contas</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1f2326; color: #e6e6e6; }
+    body { display: flex; flex-direction: column; padding: 10px; box-sizing: border-box; }
+    h1 { font-size: 0.95rem; margin: 4px 4px 10px; opacity: 0.8; }
+    nav { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+    button {
+      text-align: left; padding: 10px 12px; border-radius: 8px;
+      border: 1px solid transparent; background: #2b3035; color: inherit;
+      font-size: 0.92rem; cursor: pointer;
+    }
+    button:hover { background: #343a40; }
+    button.ativa { background: #25d366; color: #0b1a10; font-weight: 600; }
+    #erro { color: #ff7b72; font-size: 0.8rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <h1>Contas</h1>
+  <nav id="nav"></nav>
+  <div id="erro"></div>
+
+  <script>
+    const nav = document.getElementById('nav');
+    const erro = document.getElementById('erro');
+    const invoke = window.__TAURI__.core.invoke;
+    const botoes = [];
+
+    for (let i = 1; i <= 10; i++) {
+      const b = document.createElement('button');
+      b.textContent = `Conta ${i}`;
+      b.addEventListener('click', async () => {
+        erro.textContent = '';
+        try {
+          await invoke('switch_account', { id: i });
+          botoes.forEach(x => x.classList.toggle('ativa', x === b));
+        } catch (e) {
+          erro.textContent = String(e);
+        }
+      });
+      botoes.push(b);
+      nav.appendChild(b);
+    }
+  </script>
+</body>
+</html>
